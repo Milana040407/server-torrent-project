@@ -1,0 +1,30 @@
+name: Build project
+
+on:
+  push:
+    branches: [completed-project]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential libssl-dev
+      - name: Build
+        run: make clean all
+      - name: Package project
+        run: |
+          mkdir -p package
+          cp -r Makefile README.md include src package/
+          cp tracker peer downloader package/
+          cd package
+          zip -r ../p2p-project.zip .
+      - name: Upload ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: p2p-project
+          path: p2p-project.zip
+          if-no-files-found: error
+          retention-days: 7
