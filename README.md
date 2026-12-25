@@ -44,3 +44,6 @@ The current implementation uses the existing line-based protocol in the source f
 ## Notes
 
 Run the tracker and peer in separate terminals. The peer currently serves files from its working directory. This repository branch is a working copy for finalization; it does not modify `master`.
+
+
+The automated build workflow packages the project source and compiled executables as a GitHub Actions artifact.
