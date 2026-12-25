@@ -15,12 +15,7 @@ jobs:
       - name: Build
         run: make clean all
       - name: Package project
-        run: |
-          mkdir -p package
-          cp -r Makefile README.md include src package/
-          cp tracker peer downloader package/
-          cd package
-          zip -r ../p2p-project.zip .
+        run: zip -r "$GITHUB_WORKSPACE/p2p-project.zip" Makefile README.md .gitignore include src tracker peer downloader
       - name: Upload ZIP
         uses: actions/upload-artifact@v4
         with:
