@@ -1,0 +1,6 @@
+tracker
+peer
+downloader
+*.o
+*.part
+p2p-project.zip
