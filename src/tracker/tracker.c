@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -154,6 +155,7 @@ int find_file(const char *name)
     return -1;
 }
 
+// обработчик ANNOUNCE
 void handle_announce(int client_fd, char *buffer, const char *ip)
 {
     char *saveptr;
@@ -275,6 +277,69 @@ void handle_announce(int client_fd, char *buffer, const char *ip)
     send_all(client_fd, "OK\n", 3);
 }
 
+void handle_get(int client_fd, char *buffer)
+{
+    char *saveptr;
+
+    char *cmd = strtok_r(buffer, " \t", &saveptr);
+    char *name = strtok_r(NULL, " \t", &saveptr);
+    char *extra = strtok_r(NULL, " \t", &saveptr);
+
+    // Проверяем количество аргументов
+    if (cmd == NULL || name == NULL || extra != NULL ||
+        strcmp(cmd, "GET") != 0) {
+
+        send_all(client_fd, "ERR invalid\n", sizeof("ERR invalid\n") - 1);
+        return;
+    }
+
+    // Проверяем имя файла
+    if (strlen(name) >= MAX_FILENAME || !is_valid_filename(name)) {
+
+        send_all(client_fd, "ERR invalid\n", sizeof("ERR invalid\n") - 1);
+        return;
+    }
+
+    // Ищем файл
+    int index = find_file(name);
+
+    if (index == -1) {
+        send_all(client_fd, "NOFILE\n", sizeof("NOFILE\n") - 1);
+        return;
+    }
+
+    FileEntry *file = &files[index];
+
+    // Формируем первую строку ответа:
+    // FILE <размер> <хеш> <количество_пиров>
+
+    char response[MAX_MESSAGE]; // Отправляем количество пиров (клиенту нужно понимать, сколько строк ему предстоит прочитать)
+
+    int len = snprintf(response, sizeof(response), "FILE %llu %s %d\n", (unsigned long long)file->size, file->hash, file->peer_count);
+
+    if (len < 0 || (size_t)len >= sizeof(response)) {
+        return;
+    }
+
+    if (send_all(client_fd, response, (size_t)len) == -1) {
+        return;
+    }
+
+    // Отправляем IP и порт каждого пира
+    for (int i = 0; i < file->peer_count; i++) {
+
+        len = snprintf(response, sizeof(response), "%s %u\n", file->peers[i].ip, file->peers[i].port);
+
+        if (len < 0 || (size_t)len >= sizeof(response)) {
+            return;
+        }
+
+        if (send_all(client_fd, response, (size_t)len) == -1) {
+            return;
+        }
+    }
+}
+
 int main(void)
 {
     // 1. Создание сокета
@@ -353,7 +418,22 @@ int main(void)
         ssize_t n = read_line(client_fd, buffer, sizeof(buffer));
 
         if (n > 0) {
-            handle_announce(client_fd, buffer, client_ip);
+            char command_buffer[MAX_MESSAGE]; 
+            strcpy(command_buffer, buffer);
+
+            char *saveptr;
+            char *cmd = strtok_r(command_buffer, " \t", &saveptr);
+
+            if (cmd == NULL) {
+                send_all(client_fd, "ERR invalid\n", sizeof("ERR invalid\n") - 1);
+            } else if (strcmp(cmd, "ANNOUNCE") == 0) {
+                handle_announce(client_fd, buffer, client_ip);
+            } else if (strcmp(cmd, "GET") == 0) {
+                handle_get(client_fd, buffer);
+            } else {
+                send_all(client_fd, "ERR invalid\n", sizeof("ERR invalid\n") - 1);
+            }
+
         } else if (n == 0) {
             printf("Client disconnected\n");
         } else {
@@ -389,4 +469,12 @@ files[]
           |--- hash
           |
           |--- peers[]
+
+Последовательность:
+1. Peer B отправляет Tracker команду GET movie.mp4.
+2. Tracker возвращает адрес Peer A.
+3. Peer B подключается к Peer A по TCP.
+4. Peer B запрашивает определённую часть файла.
+5. Peer A читает эту часть с диска и отправляет её.
+6. Peer B принимает данные и записывает их в свой файл.
 */
